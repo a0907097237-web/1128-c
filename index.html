@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雙階段視覺反應測驗</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,"Microsoft JhengHei",sans-serif;background:#eaf1f4;color:#263b46}
+.screen{display:none;min-height:100vh;justify-content:center;align-items:center;padding:25px}
+.screen.active{display:flex}
+.card{width:100%;max-width:850px;background:white;border-radius:20px;padding:35px;box-shadow:0 5px 20px rgba(0,0,0,.08);text-align:center}
+h1{color:#24576a;margin-top:0;margin-bottom:25px}
+h2{color:#24576a}
+input{width:100%;max-width:400px;padding:14px;border:2px solid #d5e1e6;border-radius:10px;font-size:20px;text-align:center;margin:12px auto 22px}
+button{border:none;border-radius:12px;padding:14px 28px;font-size:18px;cursor:pointer;font-weight:bold;transition:.2s}
+button:hover{opacity:.85}
+.start-btn{background:#f5c65b;color:#263b46;width:100%;max-width:300px;margin-top:10px}
+.back-btn{background:#dce9ed;color:#24576a;margin-top:20px}
+.clear-btn{background:#e66b6b;color:white;margin-top:15px}
+.info{color:#657b85;font-size:17px;line-height:1.8;margin:15px 0}
+.table-wrap{width:100%;overflow-x:auto;margin-top:25px}
+table{width:100%;border-collapse:collapse;min-width:520px;font-size:15px}
+th{background:#24576a;color:white;padding:12px 8px}
+td{padding:12px 8px;border-bottom:1px solid #e1e8eb}
+.empty{color:#899ba2;padding:20px}
+#gameScreen{display:none;background:#061a36;padding:0;position:fixed;inset:0;overflow:hidden}
+#gameScreen.active{display:block}
+#gameInfo{position:absolute;top:20px;left:0;right:0;text-align:center;color:white;font-size:22px;z-index:5;pointer-events:none}
+#gameSubInfo{font-size:15px;margin-top:7px;color:#d4e3ef}
+#stimulus{position:absolute;width:180px;height:180px;display:none}
+#stimulus svg{width:100%;height:100%;overflow:visible}
+#countdown{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:white;font-size:100px;font-weight:bold;z-index:6;pointer-events:none}
+#gameCanvas{width:100%;height:100%;display:none}
+#stageBreak{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;text-align:center;color:white;z-index:10;padding:24px}
+#stageBreak h2{font-size:30px;margin:0 0 14px}
+#stageBreak p{font-size:18px;line-height:1.8;margin:0 0 22px;color:#d4e3ef}
+#stageBreak button{background:#f5c65b;color:#263b46;min-width:220px}
+.summary-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:20px 0}
+.summary-item{background:#edf4f6;border-radius:12px;padding:17px 10px}
+.summary-item .number{font-size:27px;font-weight:bold;color:#24576a;margin-top:8px}
+.summary-item .label{color:#657b85;font-size:15px}
+.section-summary{margin-top:28px;padding-top:18px;border-top:2px solid #e6eef1}
+.section-summary h2{margin-bottom:12px}
+.detail-heading{margin-top:30px}
+.correct-text{color:#26966a;font-weight:bold}
+.wrong-text{color:#d9534f;font-weight:bold}
+.missed-text{color:#899ba2;font-weight:bold}
+.direction-symbol{font-size:22px;font-weight:bold}
+.result-actions{margin-top:25px}
+@media(max-width:600px){
+.card{padding:25px 18px}
+h1{font-size:25px}
+#stimulus{width:150px;height:150px}
+.summary-item .number{font-size:23px}
+}
+</style>
+</head>
+<body>
+
+<!-- 首頁 -->
+<section id="homeScreen" class="screen active">
+<div class="card">
+    <h1>雙階段視覺反應測驗</h1>
+    <p class="info">請輸入受測者姓名或暱稱</p>
+    <input type="text" id="participant" placeholder="請輸入姓名或暱稱" maxlength="20">
+    <p class="info">
+        第一階段：球體視覺反應測驗（20 題）<br>
+        第二階段：C 字動態反應測驗（20 題）<br>
+        共 40 題，完成兩個階段後顯示統整結果
+    </p>
+    <button class="start-btn" onclick="startGame()">開始測驗</button>
+
+    <div class="table-wrap">
+        <h2>測驗紀錄</h2>
+        <table>
+            <thead><tr>
+                <th>編號</th><th>暱稱</th><th>測驗日期</th>
+                <th>總答對</th><th>整體正確率</th><th>平均反應時間</th>
+            </tr></thead>
+            <tbody id="recordBody"><tr><td colspan="6" class="empty">尚無測驗紀錄</td></tr></tbody>
+        </table>
+    </div>
+    <button class="clear-btn" onclick="clearRecords()">清除所有紀錄</button>
+</div>
+</section>
+
+<!-- 共用遊戲畫面 -->
+<section id="gameScreen" class="screen">
+    <div id="gameInfo">
+        <div id="stageTitle">第一階段｜球體視覺反應測驗</div>
+        <div id="questionInfo">第 1 / 20 題</div>
+        <div id="gameSubInfo"></div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="stimulus">
+        <svg viewBox="0 0 140 140">
+            <!-- Landolt C：上下平口、平行切面 -->
+            <path id="cPath"
+                d="M 116.72 59
+                   A 48 48 0 1 0 116.72 81
+                   L 93.55 81
+                   A 26 26 0 1 1 93.55 59
+                   Z"
+                fill="white"
+                stroke="none"/>
+        </svg>
+    </div>
+
+    <div id="countdown">3</div>
+    <div id="stageBreak">
+        <h2>第一階段完成！</h2>
+        <p>稍作休息，準備好後再開始第二階段。<br>按下按鈕或空白鍵即可繼續。</p>
+        <button onclick="startCStage()">開始第二階段</button>
+    </div>
+</section>
+
+<!-- 最終統整畫面 -->
+<section id="resultScreen" class="screen">
+<div class="card">
+    <h1>測驗完成！</h1>
+    <div id="resultName"></div>
+
+    <div class="section-summary">
+        <h2>整體測驗結果（40 題）</h2>
+        <div class="summary-grid">
+            <div class="summary-item"><div class="label">總答對題數</div><div class="number" id="totalCorrect">0</div></div>
+            <div class="summary-item"><div class="label">總答錯題數</div><div class="number" id="totalWrong">0</div></div>
+            <div class="summary-item"><div class="label">總未作答題數</div><div class="number" id="totalMissed">0</div></div>
+            <div class="summary-item"><div class="label">整體正確率</div><div class="number" id="totalAccuracy">0%</div></div>
+            <div class="summary-item" style="grid-column:1/-1"><div class="label">整體平均反應時間（已作答題目）</div><div class="number" id="totalAverage">--</div></div>
+        </div>
+    </div>
+
+    <div class="section-summary">
+        <h2>第一階段｜球體視覺反應測驗</h2>
+        <div class="summary-grid">
+            <div class="summary-item"><div class="label">答對題數</div><div class="number" id="ballCorrect">0</div></div>
+            <div class="summary-item"><div class="label">答錯題數</div><div class="number" id="ballWrong">0</div></div>
+            <div class="summary-item"><div class="label">未作答題數</div><div class="number" id="ballMissed">0</div></div>
+            <div class="summary-item"><div class="label">正確率</div><div class="number" id="ballAccuracy">0%</div></div>
+            <div class="summary-item" style="grid-column:1/-1"><div class="label">平均反應時間（已作答題目）</div><div class="number" id="ballAverage">--</div></div>
+        </div>
+    </div>
+
+    <div class="section-summary">
+        <h2>第二階段｜C 字動態反應測驗</h2>
+        <div class="summary-grid">
+            <div class="summary-item"><div class="label">答對題數</div><div class="number" id="cCorrect">0</div></div>
+            <div class="summary-item"><div class="label">答錯題數</div><div class="number" id="cWrong">0</div></div>
+            <div class="summary-item"><div class="label">未作答題數</div><div class="number" id="cMissed">0</div></div>
+            <div class="summary-item"><div class="label">正確率</div><div class="number" id="cAccuracy">0%</div></div>
+            <div class="summary-item" style="grid-column:1/-1"><div class="label">答對題平均反應時間</div><div class="number" id="cAverage">--</div></div>
+        </div>
+    </div>
+
+    <h2 class="detail-heading">球體測驗逐題紀錄</h2>
+    <div class="table-wrap"><table>
+        <thead><tr><th>題目</th><th>正確數字</th><th>作答結果</th><th>反應時間</th></tr></thead>
+        <tbody id="ballDetailBody"></tbody>
+    </table></div>
+
+    <h2 class="detail-heading">C 字測驗逐題紀錄</h2>
+    <div class="table-wrap"><table>
+        <thead><tr><th>題目</th><th>正確方向</th><th>作答結果</th><th>反應時間</th></tr></thead>
+        <tbody id="cDetailBody"></tbody>
+    </table></div>
+
+    <div class="result-actions">
+        <button class="start-btn" onclick="backHome()">返回首頁</button>
+    </div>
+</div>
+</section>
+
+<script>
+// 共用設定
+const TOTAL_QUESTIONS = 20;
+const DISPLAY_TIME = 1200;
+const recordKey = "Combined_Visual_Reaction_Records_v1";
+
+let participant = "";
+let currentStage = "ball";
+let countdownTimer = null;
+let mainTimer = null;
+let stimulusTimer = null;
+let isAnswering = false;
+let gameFinished = false;
+
+// 各階段成績
+const ballStats = {correct:0, wrong:0, missed:0, times:[], correctTimes:[], details:[]};
+const cStats = {correct:0, wrong:0, missed:0, times:[], correctTimes:[], details:[]};
+
+// 球體測驗原始設定
+const BALL_SPEED = 650;
+const BALL_RADIUS = 85;
+const ROTATION_SPEED = 1.2;
+const CURVE_AMPLITUDE = 90;
+const PATH_STEPS = 600;
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+let ball = null;
+let ballQuestionNumber = 0;
+let ballActive = false;
+let ballStartTime = 0;
+let animationId = null;
+let lastFrameTime = 0;
+let nextTimer = null;
+
+// C 字測驗設定
+const directions = ["ArrowRight","ArrowDown","ArrowLeft","ArrowUp"];
+const directionNames = {ArrowRight:"右",ArrowDown:"下",ArrowLeft:"左",ArrowUp:"上"};
+const directionSymbols = {ArrowRight:"→",ArrowDown:"↓",ArrowLeft:"←",ArrowUp:"↑"};
+let cTrials = [];
+let cQuestionNumber = 0;
+let cStartTime = 0;
+let cActive = false;
+
+function showScreen(id){
+    document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active"));
+    document.getElementById(id).classList.add("active");
+}
+function average(arr){
+    return arr.length ? Math.round(arr.reduce((a,b)=>a+b,0)/arr.length) : null;
+}
+function escapeHTML(value){
+    return String(value).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+
+// 開始整個測驗
+function startGame(){
+    participant = document.getElementById("participant").value.trim();
+    if(!participant){alert("請先輸入姓名或暱稱！");return;}
+
+    clearTimeout(mainTimer);
+    clearTimeout(stimulusTimer);
+    clearTimeout(nextTimer);
+    clearInterval(countdownTimer);
+    cancelAnimationFrame(animationId);
+
+    resetStats();
+    gameFinished = false;
+    currentStage = "ball";
+    showScreen("gameScreen");
+    resizeCanvas();
+
+    document.getElementById("stimulus").style.display = "none";
+    document.getElementById("stageBreak").style.display = "none";
+    document.getElementById("gameCanvas").style.display = "block";
+    document.getElementById("stageTitle").textContent = "第一階段｜球體視覺反應測驗";
+    document.getElementById("gameSubInfo").textContent = "請看清球體上的數字，按下對應1-8數字鍵";
+    document.getElementById("gameSubInfo").style.fontSize = "30px";
+    startCountdown(startBallQuestion);
+}
+function resetStats(){
+    for(const stats of [ballStats,cStats]){
+        stats.correct=0;stats.wrong=0;stats.missed=0;
+        stats.times=[];stats.correctTimes=[];stats.details=[];
+    }
+    ballQuestionNumber=0;cQuestionNumber=0;
+    cTrials=[];
+    ball=null;ballActive=false;cActive=false;isAnswering=false;
+}
+function startCountdown(callback){
+    clearInterval(countdownTimer);
+    let count=3;
+    const el=document.getElementById("countdown");
+    el.style.display="flex";el.textContent=count;
+    countdownTimer=setInterval(()=>{
+        count--;
+        if(count>0){el.textContent=count;}
+        else{
+            clearInterval(countdownTimer);
+            el.textContent="";
+            el.style.display="none";
+            callback();
+        }
+    },1000);
+}
+
+// ==================== 第一階段：球體測驗 ====================
+function resizeCanvas(){
+    const dpr=window.devicePixelRatio||1;
+    canvas.width=window.innerWidth*dpr;
+    canvas.height=window.innerHeight*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener("resize",resizeCanvas);
+
+function createBall(){
+    const w=window.innerWidth,h=window.innerHeight,r=BALL_RADIUS;
+    const edge=Math.floor(Math.random()*4);
+    const vertical=edge<2;
+    let startX,startY,direction;
+
+    if(edge===0){startX=w/2;startY=-r;direction=1;}
+    else if(edge===1){startX=w/2;startY=h+r;direction=-1;}
+    else if(edge===2){startX=-r;startY=h/2;direction=1;}
+    else{startX=w+r;startY=h/2;direction=-1;}
+
+    const length=vertical?h+2*r:w+2*r;
+    function getPoint(u){
+        const wave=Math.sin(2*Math.PI*u);
+        if(vertical)return{x:w/2+CURVE_AMPLITUDE*wave,y:startY+direction*length*u};
+        return{x:startX+direction*length*u,y:h/2+CURVE_AMPLITUDE*wave};
+    }
+    const points=[];
+    let totalLength=0;
+    let previous=getPoint(0);
+    points.push({distance:0,point:previous});
+    for(let i=1;i<=PATH_STEPS;i++){
+        const point=getPoint(i/PATH_STEPS);
+        totalLength+=Math.hypot(point.x-previous.x,point.y-previous.y);
+        points.push({distance:totalLength,point});
+        previous=point;
+    }
+    return{
+        number:Math.floor(Math.random()*8)+1,
+        x:startX,y:startY,angle:0,radius:r,distance:0,totalLength,points
+    };
+}
+function getPathPosition(b,distance){
+    const points=b.points;
+    let low=0,high=points.length-1;
+    while(low<high){
+        const mid=Math.floor((low+high)/2);
+        if(points[mid].distance<distance)low=mid+1;
+        else high=mid;
+    }
+    const current=points[low],previous=points[Math.max(0,low-1)];
+    const range=current.distance-previous.distance;
+    const ratio=range===0?0:(distance-previous.distance)/range;
+    return{
+        x:previous.point.x+(current.point.x-previous.point.x)*ratio,
+        y:previous.point.y+(current.point.y-previous.point.y)*ratio
+    };
+}
+function startBallQuestion(){
+    if(gameFinished||currentStage!=="ball")return;
+    ballQuestionNumber++;
+    if(ballQuestionNumber>TOTAL_QUESTIONS){beginCStage();return;}
+
+    document.getElementById("questionInfo").textContent=`第 ${ballQuestionNumber} / ${TOTAL_QUESTIONS} 題`;
+    ball=createBall();
+    ballActive=true;
+    ballStartTime=performance.now();
+    lastFrameTime=0;
+    cancelAnimationFrame(animationId);
+    animationId=requestAnimationFrame(animateBall);
+}
+function drawBall(){
+    if(!ball)return;
+    ctx.save();
+    const gradient=ctx.createRadialGradient(ball.x-30,ball.y-35,5,ball.x,ball.y,ball.radius);
+    gradient.addColorStop(0,"#fff9b8");
+    gradient.addColorStop(.35,"#ffe96b");
+    gradient.addColorStop(.75,"#f7cf36");
+    gradient.addColorStop(1,"#dca51c");
+    ctx.beginPath();ctx.arc(ball.x,ball.y,ball.radius,0,Math.PI*2);
+    ctx.fillStyle=gradient;ctx.fill();
+
+    const highlight=ctx.createRadialGradient(ball.x-32,ball.y-38,2,ball.x-25,ball.y-30,45);
+    highlight.addColorStop(0,"rgba(255,255,255,.7)");
+    highlight.addColorStop(1,"rgba(255,255,255,0)");
+    ctx.beginPath();ctx.arc(ball.x,ball.y,ball.radius,0,Math.PI*2);
+    ctx.fillStyle=highlight;ctx.fill();
+
+    ctx.translate(ball.x,ball.y);ctx.rotate(ball.angle);
+    ctx.shadowColor="transparent";ctx.shadowBlur=0;
+    ctx.fillStyle="#111";ctx.font="bold 90px Arial";
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText(ball.number,0,0);
+    ctx.restore();
+}
+function animateBall(timestamp){
+    if(!ball||!ballActive||currentStage!=="ball")return;
+    if(!lastFrameTime)lastFrameTime=timestamp;
+    const deltaTime=(timestamp-lastFrameTime)/1000;
+    lastFrameTime=timestamp;
+    ball.distance+=BALL_SPEED*deltaTime;
+
+    if(ball.distance>=ball.totalLength){
+        ballActive=false;
+        ballStats.missed++;
+        ballStats.details.push({question:ballQuestionNumber,target:ball.number,result:"未作答",reactionTime:null});
+        ball=null;
+        cancelAnimationFrame(animationId);
+        ctx.clearRect(0,0,window.innerWidth,window.innerHeight);
+        nextTimer=setTimeout(startBallQuestion,250);
+        return;
+    }
+    const position=getPathPosition(ball,ball.distance);
+    ball.x=position.x;ball.y=position.y;
+    ball.angle+=ROTATION_SPEED*deltaTime;
+    ctx.clearRect(0,0,window.innerWidth,window.innerHeight);
+    drawBall();
+    animationId=requestAnimationFrame(animateBall);
+}
+function getPressedNumber(event){
+    if(/^Digit[1-8]$/.test(event.code))return Number(event.code.slice(5));
+    if(/^Numpad[1-8]$/.test(event.code))return Number(event.code.slice(6));
+    if(/^[1-8]$/.test(event.key))return Number(event.key);
+    return null;
+}
+function handleBallKey(event){
+    const number=getPressedNumber(event);
+    if(number===null||currentStage!=="ball"||!ballActive||gameFinished||!ball)return;
+    event.preventDefault();
+    ballActive=false;
+    const reactionTime=Math.round(performance.now()-ballStartTime);
+    ballStats.times.push(reactionTime);
+    let result;
+    if(number===ball.number){
+        ballStats.correct++;ballStats.correctTimes.push(reactionTime);result="答對";
+    }else{ballStats.wrong++;result="答錯";}
+    ballStats.details.push({question:ballQuestionNumber,target:ball.number,userAnswer:number,result,reactionTime});
+    ball=null;
+    cancelAnimationFrame(animationId);
+    ctx.clearRect(0,0,window.innerWidth,window.innerHeight);
+    nextTimer=setTimeout(startBallQuestion,250);
+}
+
+// ==================== 第二階段：C 字測驗 ====================
+function beginCStage(){
+    currentStage="break";
+    ballActive=false;ball=null;
+    cancelAnimationFrame(animationId);
+    clearTimeout(nextTimer);
+    ctx.clearRect(0,0,window.innerWidth,window.innerHeight);
+    canvas.style.display="none";
+    document.getElementById("stimulus").style.display="none";
+    document.getElementById("countdown").style.display="none";
+    document.getElementById("stageTitle").textContent="第一階段｜球體視覺反應測驗";
+    document.getElementById("questionInfo").textContent="20 / 20 題完成";
+    document.getElementById("gameSubInfo").textContent="";
+    document.getElementById("stageBreak").style.display="flex";
+}
+function startCStage(){
+    if(currentStage!=="break"||gameFinished)return;
+    currentStage="c";
+    document.getElementById("stageBreak").style.display="none";
+    document.getElementById("stageTitle").textContent="第二階段｜C 字動態反應測驗";
+    document.getElementById("questionInfo").textContent="第 1 / 20 題";
+    document.getElementById("gameSubInfo").textContent="請判斷 C 字開口方向，按下相同方向鍵";
+    cTrials=makeCTrials();
+    cQuestionNumber=0;
+    startCountdown(startCQuestion);
+}
+function makeCTrials(){
+    let list=[];
+    directions.forEach(direction=>{for(let i=0;i<5;i++)list.push(direction);});
+    for(let i=list.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [list[i],list[j]]=[list[j],list[i]];
+    }
+    return list;
+}
+function startCQuestion(){
+    if(gameFinished||currentStage!=="c")return;
+    if(cQuestionNumber>=TOTAL_QUESTIONS){finishGame();return;}
+    cQuestionNumber++;
+    document.getElementById("questionInfo").textContent=`第 ${cQuestionNumber} / ${TOTAL_QUESTIONS} 題`;
+    document.getElementById("stimulus").style.display="none";
+    isAnswering=false;
+    mainTimer=setTimeout(showCStimulus,1000+Math.random()*1000);
+}
+function showCStimulus(){
+    if(currentStage!=="c"||gameFinished)return;
+    const stimulus=document.getElementById("stimulus");
+    const path=document.getElementById("cPath");
+    const direction=cTrials[cQuestionNumber-1];
+    const rotations={ArrowRight:0,ArrowDown:90,ArrowLeft:180,ArrowUp:270};
+    path.setAttribute("transform",`rotate(${rotations[direction]} 70 70)`);
+
+    const margin=110;
+    const maxX=Math.max(margin,window.innerWidth-margin);
+    const maxY=Math.max(margin,window.innerHeight-margin);
+    const x=margin+Math.random()*(maxX-margin);
+    const y=margin+Math.random()*(maxY-margin);
+    const stimulusSize=parseFloat(getComputedStyle(stimulus).width);
+    stimulus.style.left=(x-stimulusSize/2)+"px";
+    stimulus.style.top=(y-stimulusSize/2)+"px";
+    stimulus.style.display="block";
+
+    cStartTime=performance.now();
+    isAnswering=true;
+    stimulusTimer=setTimeout(()=>{
+        if(isAnswering&&currentStage==="c"){
+            isAnswering=false;
+            cStats.missed++;
+            cStats.details.push({question:cQuestionNumber,target:direction,userAnswer:null,result:"未作答",reactionTime:null});
+            stimulus.style.display="none";
+            mainTimer=setTimeout(startCQuestion,250);
+        }
+    },DISPLAY_TIME);
+}
+function handleCKey(event){
+    if(!directions.includes(event.key)||currentStage!=="c")return;
+    if(!document.getElementById("gameScreen").classList.contains("active"))return;
+    event.preventDefault();
+    if(!isAnswering)return;
+    isAnswering=false;
+    clearTimeout(stimulusTimer);
+
+    const reactionTime=Math.round(performance.now()-cStartTime);
+    const correctDirection=cTrials[cQuestionNumber-1];
+    let result;
+    if(event.key===correctDirection){
+        cStats.correct++;cStats.correctTimes.push(reactionTime);result="答對";
+    }else{cStats.wrong++;result="答錯";}
+
+    cStats.details.push({question:cQuestionNumber,target:correctDirection,userAnswer:event.key,result,reactionTime});
+    document.getElementById("stimulus").style.display="none";
+    mainTimer=setTimeout(startCQuestion,250);
+}
+document.addEventListener("keydown",event=>{
+    if(!document.getElementById("gameScreen").classList.contains("active"))return;
+    if(currentStage==="break"&&event.code==="Space"){
+        event.preventDefault();
+        startCStage();
+        return;
+    }
+    if(currentStage==="ball")handleBallKey(event);
+    else if(currentStage==="c")handleCKey(event);
+});
+
+// ==================== 最終統整、紀錄 ====================
+function finishGame(){
+    gameFinished=true;isAnswering=false;ballActive=false;cActive=false;
+    clearTimeout(mainTimer);clearTimeout(stimulusTimer);clearTimeout(nextTimer);
+    clearInterval(countdownTimer);cancelAnimationFrame(animationId);
+    ball=null;
+    document.getElementById("stimulus").style.display="none";
+    document.getElementById("gameScreen").classList.remove("active");
+
+    const totalCorrect=ballStats.correct+cStats.correct;
+    const totalWrong=ballStats.wrong+cStats.wrong;
+    const totalMissed=ballStats.missed+cStats.missed;
+    const totalAccuracy=Math.round(totalCorrect/40*100);
+    const allTimes=ballStats.times.concat(cStats.correctTimes);
+    const totalAverage=average(allTimes);
+    const ballAccuracy=Math.round(ballStats.correct/20*100);
+    const cAccuracy=Math.round(cStats.correct/20*100);
+
+    document.getElementById("resultName").textContent=`受測者：${participant}｜測驗日期：${new Date().toLocaleString("zh-TW")}`;
+    setText("totalCorrect",totalCorrect);
+    setText("totalWrong",totalWrong);
+    setText("totalMissed",totalMissed);
+    setText("totalAccuracy",totalAccuracy+"%");
+    setText("totalAverage",totalAverage===null?"--":totalAverage+" ms");
+
+    setText("ballCorrect",ballStats.correct);
+    setText("ballWrong",ballStats.wrong);
+    setText("ballMissed",ballStats.missed);
+    setText("ballAccuracy",ballAccuracy+"%");
+    setText("ballAverage",average(ballStats.times)===null?"--":average(ballStats.times)+" ms");
+
+    setText("cCorrect",cStats.correct);
+    setText("cWrong",cStats.wrong);
+    setText("cMissed",cStats.missed);
+    setText("cAccuracy",cAccuracy+"%");
+    setText("cAverage",average(cStats.correctTimes)===null?"--":average(cStats.correctTimes)+" ms");
+
+    renderBallDetails();
+    renderCDetails();
+
+    saveRecord({
+        name:participant,date:new Date().toLocaleString("zh-TW"),
+        correct:totalCorrect,wrong:totalWrong,missed:totalMissed,
+        accuracy:totalAccuracy,average:totalAverage,
+        ballCorrect:ballStats.correct,cCorrect:cStats.correct
+    });
+    showScreen("resultScreen");
+}
+function setText(id,value){document.getElementById(id).textContent=value;}
+function renderBallDetails(){
+    document.getElementById("ballDetailBody").innerHTML=ballStats.details.map(item=>{
+        const cls=item.result==="答對"?"correct-text":item.result==="答錯"?"wrong-text":"missed-text";
+        return `<tr><td>${item.question}</td><td>${item.target}</td><td class="${cls}">${item.result}${item.userAnswer!==undefined?`（${item.userAnswer}）`:""}</td><td>${item.reactionTime===null?"—":item.reactionTime+" ms"}</td></tr>`;
+    }).join("");
+}
+function renderCDetails(){
+    document.getElementById("cDetailBody").innerHTML=cStats.details.map(item=>{
+        const cls=item.result==="答對"?"correct-text":item.result==="答錯"?"wrong-text":"missed-text";
+        const answer=item.userAnswer?`（${directionSymbols[item.userAnswer]}）`:"";
+        return `<tr><td>${item.question}</td><td class="direction-symbol">${directionSymbols[item.target]}</td><td class="${cls}">${item.result}${answer}</td><td>${item.reactionTime===null?"—":item.reactionTime+" ms"}</td></tr>`;
+    }).join("");
+}
+function saveRecord(record){
+    let records=JSON.parse(localStorage.getItem(recordKey)||"[]");
+    records.unshift(record);
+    localStorage.setItem(recordKey,JSON.stringify(records));
+    updateRecordTable();
+}
+function updateRecordTable(){
+    const records=JSON.parse(localStorage.getItem(recordKey)||"[]");
+    const tbody=document.getElementById("recordBody");
+    if(!records.length){
+        tbody.innerHTML='<tr><td colspan="6" class="empty">尚無測驗紀錄</td></tr>';
+        return;
+    }
+    tbody.innerHTML=records.map((r,i)=>`<tr>
+        <td>${i+1}</td><td>${escapeHTML(r.name)}</td><td>${escapeHTML(r.date)}</td>
+        <td>${r.correct} 題</td><td>${r.accuracy}%</td>
+        <td>${r.average===null?"--":r.average+" ms"}</td>
+    </tr>`).join("");
+}
+
+// 清除紀錄：必須輸入密碼4321
+function clearRecords(){
+    const password=prompt("清除測驗紀錄需要輸入密碼：");
+
+    // 按取消就不清除
+    if(password===null)return;
+
+    // 密碼錯誤，不執行清除
+    if(password!=="4321"){
+        alert("密碼錯誤，無法清除紀錄！");
+        return;
+    }
+
+    // 密碼正確後，再次確認是否清除
+    if(!confirm("密碼正確！確定要清除所有雙階段測驗紀錄嗎？\n清除後將無法恢復！"))return;
+
+    localStorage.removeItem(recordKey);
+    updateRecordTable();
+    alert("所有測驗紀錄已清除！");
+}
+
+function backHome(){
+    clearTimeout(mainTimer);clearTimeout(stimulusTimer);clearTimeout(nextTimer);
+    clearInterval(countdownTimer);cancelAnimationFrame(animationId);
+    isAnswering=false;ballActive=false;gameFinished=true;ball=null;
+    document.getElementById("participant").value="";
+    document.getElementById("stimulus").style.display="none";
+    updateRecordTable();
+    showScreen("homeScreen");
+}
+updateRecordTable();
+</script>
+</body>
+</html>
